@@ -5,7 +5,7 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <title>The Escapists 2</title>
      <script>
-      var FILES_URL = new URL(".", document.baseURI).href.replace(/\/+$/, "");
+       var FILES_URL = "https://raw.githubusercontent.com/CoreScripts/Ripped-games/main/escapist2";
       var baseOverride = new URLSearchParams(location.search).get("base");
       if (baseOverride) FILES_URL = baseOverride;
       FILES_URL = FILES_URL.replace(/\/+$/, "");
@@ -22,7 +22,7 @@
       window.__portRepo = (function () {
         var base = null, manifest = null;
         var origFetch = window.fetch.bind(window);
-        var WAITS = [0, 1000, 2000, 4000, 8000, 15000];
+         var WAITS = [0, 500, 1000, 2000, 4000, 8000];
 
         function relFor(url) {
           if (!base || !url) return null;
@@ -110,7 +110,7 @@
              }
            }
           var ws = [];
-           for (var w = 0; w < Math.min(1, e.partCount); w++) ws.push(worker());
+            for (var w = 0; w < Math.min(4, e.partCount); w++) ws.push(worker());
           await Promise.all(ws);
           var out = new Uint8Array(e.totalSize), off = 0;
           for (var k = 0; k < parts.length; k++) { out.set(new Uint8Array(parts[k]), off); off += parts[k].byteLength; }
