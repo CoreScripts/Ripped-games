@@ -5,7 +5,7 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <title>The Escapists 2</title>
      <script>
-      var FILES_URL = "https://raw.githack.com/CoreScripts/Ripped-games/main/escapist2";
+      var FILES_URL = "https://rawcdn.githack.com/CoreScripts/Ripped-games/main/escapist2";
       var baseOverride = new URLSearchParams(location.search).get("base");
       if (baseOverride) FILES_URL = baseOverride;
       FILES_URL = FILES_URL.replace(/\/+$/, "");
@@ -81,23 +81,33 @@
             if (hooks.onProgress) hooks.onProgress(whole.byteLength, whole.byteLength);
             return whole;
           }
-          var parts = new Array(e.partCount), loaded = 0, next = 0;
-          async function worker() {
-            while (next < e.partCount) {
-              var i = next++;
-              var partRel = rel + ".part" + String(i).padStart(3, "0");
-              if (hooks.onPart) hooks.onPart(partRel, "start");
-              try {
-                parts[i] = await fetchOne(urlFor(partRel), partRel, null, hooks.priority);
-              } catch (err) {
-                if (hooks.onPart) hooks.onPart(partRel, "error");
-                throw err;
-              }
-              if (hooks.onPart) hooks.onPart(partRel, "done", parts[i].byteLength);
-              loaded += parts[i].byteLength;
-              if (hooks.onProgress) hooks.onProgress(loaded, e.totalSize);
-            }
-          }
+           var parts = new Array(e.partCount), loadedByPart = new Array(e.partCount), next = 0;
+           for (var p = 0; p < e.partCount; p++) loadedByPart[p] = 0;
+           function reportPartsProgress() {
+             if (!hooks.onProgress) return;
+             var totalLoaded = 0;
+             for (var p = 0; p < loadedByPart.length; p++) totalLoaded += loadedByPart[p];
+             hooks.onProgress(totalLoaded, e.totalSize);
+           }
+           async function worker() {
+             while (next < e.partCount) {
+               var i = next++;
+               var partRel = rel + ".part" + String(i).padStart(3, "0");
+               if (hooks.onPart) hooks.onPart(partRel, "start");
+               try {
+                 parts[i] = await fetchOne(urlFor(partRel), partRel, hooks.onProgress && function (partLoaded, partTotal) {
+                   loadedByPart[i] = partLoaded;
+                   reportPartsProgress();
+                 }, hooks.priority);
+               } catch (err) {
+                 if (hooks.onPart) hooks.onPart(partRel, "error");
+                 throw err;
+               }
+               if (hooks.onPart) hooks.onPart(partRel, "done", parts[i].byteLength);
+               loadedByPart[i] = parts[i].byteLength;
+               reportPartsProgress();
+             }
+           }
           var ws = [];
           for (var w = 0; w < Math.min(4, e.partCount); w++) ws.push(worker());
           await Promise.all(ws);
@@ -292,7 +302,7 @@
         overflow: hidden;
         color: #e8e8e8;
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
-        font: 14px 'Comic Sans MS', 'Comic Sans', cursive;
+         font: 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         display: flex;
         flex-direction: column;
         align-items: center;
