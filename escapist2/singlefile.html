@@ -95,9 +95,10 @@
                var partRel = rel + ".part" + String(i).padStart(3, "0");
                if (hooks.onPart) hooks.onPart(partRel, "start");
                try {
-                 parts[i] = await fetchOne(urlFor(partRel), partRel, hooks.onProgress && function (partLoaded, partTotal) {
+                 parts[i] = await fetchOne(urlFor(partRel), partRel, function (partLoaded, partTotal) {
                    loadedByPart[i] = partLoaded;
                    reportPartsProgress();
+                   if (hooks.onPart) hooks.onPart(partRel, "progress", partLoaded, partTotal);
                  }, hooks.priority);
                } catch (err) {
                  if (hooks.onPart) hooks.onPart(partRel, "error");
@@ -524,14 +525,18 @@
         updateBannerVisibility();
       }
 
-      var progressWeights = { data: 0.40, wasm: 0.40, framework: 0.05, instantiate: 0.15 };
       var progressState = { data: 0, wasm: 0, framework: 0, instantiate: 0 };
+      var downloadSizes = { data: 0, wasm: 0, framework: 0 };
       function updateOverallProgress() {
-        var total =
-          progressState.data * progressWeights.data +
-          progressState.wasm * progressWeights.wasm +
-          progressState.framework * progressWeights.framework +
-          progressState.instantiate * progressWeights.instantiate;
+        var totalBytes = downloadSizes.data + downloadSizes.wasm + downloadSizes.framework;
+        var loadedBytes =
+          downloadSizes.data * progressState.data +
+          downloadSizes.wasm * progressState.wasm +
+          downloadSizes.framework * progressState.framework;
+        var downloadProgress = totalBytes ? loadedBytes / totalBytes : 0;
+        var total = downloadProgress < 1
+          ? downloadProgress * 0.85
+          : 0.85 + progressState.instantiate * 0.15;
         progressBarFull.style.width = (100 * total) + "%";
       }
 
@@ -561,10 +566,11 @@
               if (!split) logProgress(filename, loaded / total);
               if (onProgress) onProgress(loaded / total);
             },
-            onPart: function(part, state, bytes) {
-              if (state === "start") logStart(part);
-              else if (state === "done") logDone(part, bytes);
-              else logError(part);
+             onPart: function(part, state, bytes, total) {
+               if (state === "start") logStart(part);
+               else if (state === "progress") logProgress(part, total ? bytes / total : 0);
+               else if (state === "done") logDone(part, bytes);
+               else logError(part);
             }
           });
         } catch (err) {
@@ -591,9 +597,12 @@
            bootStage = "reading manifest";
            var buildUrl = await window.filesReady;
 
-          window.__portRepo.init(buildUrl);
-           var manifest = JSON.parse(new TextDecoder().decode(await window.__portRepo.fetchFile("manifest.json", { fresh: true })));
-          window.__portRepo.setManifest(manifest);
+           window.__portRepo.init(buildUrl);
+            var manifest = JSON.parse(new TextDecoder().decode(await window.__portRepo.fetchFile("manifest.json", { fresh: true })));
+           window.__portRepo.setManifest(manifest);
+           downloadSizes.data = manifest[DATA_FILENAME] && manifest[DATA_FILENAME].totalSize || 0;
+           downloadSizes.wasm = manifest[CODE_FILENAME] && manifest[CODE_FILENAME].totalSize || 0;
+           downloadSizes.framework = manifest[FRAMEWORK_FILENAME] && manifest[FRAMEWORK_FILENAME].totalSize || 0;
            var config = {
              streamingAssetsUrl: buildUrl + "/StreamingAssets",
              webGLContextAttributes: {
