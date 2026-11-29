@@ -110,7 +110,7 @@
              }
            }
           var ws = [];
-          for (var w = 0; w < Math.min(4, e.partCount); w++) ws.push(worker());
+           for (var w = 0; w < Math.min(1, e.partCount); w++) ws.push(worker());
           await Promise.all(ws);
           var out = new Uint8Array(e.totalSize), off = 0;
           for (var k = 0; k < parts.length; k++) { out.set(new Uint8Array(parts[k]), off); off += parts[k].byteLength; }

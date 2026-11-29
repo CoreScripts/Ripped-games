@@ -5,7 +5,7 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <title>The Escapists 2</title>
      <script>
-       var FILES_URL = new URL(".", document.baseURI).href.replace(/\/+$/, "");
+      var FILES_URL = new URL(".", document.baseURI).href.replace(/\/+$/, "");
       var baseOverride = new URLSearchParams(location.search).get("base");
       if (baseOverride) FILES_URL = baseOverride;
       FILES_URL = FILES_URL.replace(/\/+$/, "");
@@ -81,25 +81,36 @@
             if (hooks.onProgress) hooks.onProgress(whole.byteLength, whole.byteLength);
             return whole;
           }
-          var parts = new Array(e.partCount), loaded = 0, next = 0;
-          async function worker() {
-            while (next < e.partCount) {
-              var i = next++;
-              var partRel = rel + ".part" + String(i).padStart(3, "0");
-              if (hooks.onPart) hooks.onPart(partRel, "start");
-              try {
-                parts[i] = await fetchOne(urlFor(partRel), partRel, null, hooks.priority);
-              } catch (err) {
-                if (hooks.onPart) hooks.onPart(partRel, "error");
-                throw err;
-              }
-              if (hooks.onPart) hooks.onPart(partRel, "done", parts[i].byteLength);
-              loaded += parts[i].byteLength;
-              if (hooks.onProgress) hooks.onProgress(loaded, e.totalSize);
-            }
-          }
+           var parts = new Array(e.partCount), loadedByPart = new Array(e.partCount), next = 0;
+           for (var p = 0; p < e.partCount; p++) loadedByPart[p] = 0;
+           function reportPartsProgress() {
+             if (!hooks.onProgress) return;
+             var totalLoaded = 0;
+             for (var p = 0; p < loadedByPart.length; p++) totalLoaded += loadedByPart[p];
+             hooks.onProgress(totalLoaded, e.totalSize);
+           }
+           async function worker() {
+             while (next < e.partCount) {
+               var i = next++;
+               var partRel = rel + ".part" + String(i).padStart(3, "0");
+               if (hooks.onPart) hooks.onPart(partRel, "start");
+               try {
+                 parts[i] = await fetchOne(urlFor(partRel), partRel, function (partLoaded, partTotal) {
+                   loadedByPart[i] = partLoaded;
+                   reportPartsProgress();
+                   if (hooks.onPart) hooks.onPart(partRel, "progress", partLoaded, partTotal);
+                 }, hooks.priority);
+               } catch (err) {
+                 if (hooks.onPart) hooks.onPart(partRel, "error");
+                 throw err;
+               }
+               if (hooks.onPart) hooks.onPart(partRel, "done", parts[i].byteLength);
+               loadedByPart[i] = parts[i].byteLength;
+               reportPartsProgress();
+             }
+           }
           var ws = [];
-          for (var w = 0; w < Math.min(4, e.partCount); w++) ws.push(worker());
+           for (var w = 0; w < Math.min(1, e.partCount); w++) ws.push(worker());
           await Promise.all(ws);
           var out = new Uint8Array(e.totalSize), off = 0;
           for (var k = 0; k < parts.length; k++) { out.set(new Uint8Array(parts[k]), off); off += parts[k].byteLength; }
@@ -292,7 +303,7 @@
         overflow: hidden;
         color: #e8e8e8;
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
-        font: 14px 'Comic Sans MS', 'Comic Sans', cursive;
+         font: 14px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -514,14 +525,18 @@
         updateBannerVisibility();
       }
 
-      var progressWeights = { data: 0.40, wasm: 0.40, framework: 0.05, instantiate: 0.15 };
       var progressState = { data: 0, wasm: 0, framework: 0, instantiate: 0 };
+      var downloadSizes = { data: 0, wasm: 0, framework: 0 };
       function updateOverallProgress() {
-        var total =
-          progressState.data * progressWeights.data +
-          progressState.wasm * progressWeights.wasm +
-          progressState.framework * progressWeights.framework +
-          progressState.instantiate * progressWeights.instantiate;
+        var totalBytes = downloadSizes.data + downloadSizes.wasm + downloadSizes.framework;
+        var loadedBytes =
+          downloadSizes.data * progressState.data +
+          downloadSizes.wasm * progressState.wasm +
+          downloadSizes.framework * progressState.framework;
+        var downloadProgress = totalBytes ? loadedBytes / totalBytes : 0;
+        var total = downloadProgress < 1
+          ? downloadProgress * 0.85
+          : 0.85 + progressState.instantiate * 0.15;
         progressBarFull.style.width = (100 * total) + "%";
       }
 
@@ -551,10 +566,11 @@
               if (!split) logProgress(filename, loaded / total);
               if (onProgress) onProgress(loaded / total);
             },
-            onPart: function(part, state, bytes) {
-              if (state === "start") logStart(part);
-              else if (state === "done") logDone(part, bytes);
-              else logError(part);
+             onPart: function(part, state, bytes, total) {
+               if (state === "start") logStart(part);
+               else if (state === "progress") logProgress(part, total ? bytes / total : 0);
+               else if (state === "done") logDone(part, bytes);
+               else logError(part);
             }
           });
         } catch (err) {
@@ -581,9 +597,12 @@
            bootStage = "reading manifest";
            var buildUrl = await window.filesReady;
 
-          window.__portRepo.init(buildUrl);
-           var manifest = JSON.parse(new TextDecoder().decode(await window.__portRepo.fetchFile("manifest.json", { fresh: true })));
-          window.__portRepo.setManifest(manifest);
+           window.__portRepo.init(buildUrl);
+            var manifest = JSON.parse(new TextDecoder().decode(await window.__portRepo.fetchFile("manifest.json", { fresh: true })));
+           window.__portRepo.setManifest(manifest);
+           downloadSizes.data = manifest[DATA_FILENAME] && manifest[DATA_FILENAME].totalSize || 0;
+           downloadSizes.wasm = manifest[CODE_FILENAME] && manifest[CODE_FILENAME].totalSize || 0;
+           downloadSizes.framework = manifest[FRAMEWORK_FILENAME] && manifest[FRAMEWORK_FILENAME].totalSize || 0;
            var config = {
              streamingAssetsUrl: buildUrl + "/StreamingAssets",
              webGLContextAttributes: {
@@ -661,3 +680,4 @@
     </script>
   </body>
 </html>
+
