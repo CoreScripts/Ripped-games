@@ -201,37 +201,6 @@
     <script>
 (function () {
   'use strict';
-  var SAMPLES = 0x80A9, SAMPLE_BUFFERS = 0x80A8;
-  var msaaSeen = false;
-  [window.WebGL2RenderingContext, window.WebGLRenderingContext].forEach(function (C) {
-    if (!C) return;
-    var p = C.prototype;
-    var rsm = p.renderbufferStorageMultisample;
-    if (rsm) {
-      p.renderbufferStorageMultisample = function (target, samples) {
-        if (samples > 0) { msaaSeen = true; (window.__portGLFixMSAA = window.__portGLFixMSAA || []).push([samples, arguments[2], arguments[3], arguments[4], Math.round(performance.now()), new Error().stack.split(String.fromCharCode(10)).slice(2, 7).join(' | ')]); }
-        return rsm.apply(this, arguments);
-      };
-    }
-    var getParameter = p.getParameter;
-    p.getParameter = function (pname) {
-      if ((pname === SAMPLES || pname === SAMPLE_BUFFERS) && !msaaSeen) {
-        if (this.__portAA === undefined) {
-          var a = this.getContextAttributes();
-          this.__portAA = !!(a && a.antialias);
-        }
-        if (!this.__portAA) { window.__portGLFixSkipped = (window.__portGLFixSkipped || 0) + 1; return 0; }
-      }
-      if (pname === SAMPLES || pname === SAMPLE_BUFFERS) { var k = (this.canvas && this.canvas.id) + ':aa=' + this.__portAA + ':msaa=' + msaaSeen; (window.__portGLFixPass = window.__portGLFixPass || {})[k] = (window.__portGLFixPass[k] || 0) + 1; }
-      return getParameter.apply(this, arguments);
-    };
-  });
-})();
-
-    </script>
-    <script>
-(function () {
-  'use strict';
   var NOTCH = { 0: 100, 1: 3, 2: 1 };
   var IDLE_MS = 300;
   var acc = { x: 0, y: 0, mode: 0, t: 0 };
