@@ -7,9 +7,11 @@
      <script>
        var FILES_URL = "https://raw.githubusercontent.com/CoreScripts/Ripped-games/main/escapist2";
       var baseOverride = new URLSearchParams(location.search).get("base");
-      if (baseOverride) FILES_URL = baseOverride;
-      FILES_URL = FILES_URL.replace(/\/+$/, "");
-      window.filesReady = Promise.resolve(FILES_URL);
+       if (baseOverride) FILES_URL = baseOverride;
+       FILES_URL = FILES_URL.replace(/\/+$/, "");
+      var isIPad = /iPad/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      var isMobileDevice = isIPad || /Android|iPhone|iPod/i.test(navigator.userAgent);
+       window.filesReady = Promise.resolve(FILES_URL);
 
       (function () {
         var stylesheet = document.createElement("link");
@@ -109,12 +111,13 @@
                reportPartsProgress();
              }
            }
-          var ws = [];
-            for (var w = 0; w < Math.min(4, e.partCount); w++) ws.push(worker());
-          await Promise.all(ws);
-          var out = new Uint8Array(e.totalSize), off = 0;
-          for (var k = 0; k < parts.length; k++) { out.set(new Uint8Array(parts[k]), off); off += parts[k].byteLength; }
-          return out.buffer;
+           var ws = [];
+             var partConcurrency = isIPad ? 1 : isMobileDevice ? 2 : 4;
+             for (var w = 0; w < Math.min(partConcurrency, e.partCount); w++) ws.push(worker());
+           await Promise.all(ws);
+           var out = new Uint8Array(e.totalSize), off = 0;
+           for (var k = 0; k < parts.length; k++) { out.set(new Uint8Array(parts[k]), off); off += parts[k].byteLength; parts[k] = null; }
+           return out.buffer;
         }
 
         var TYPES = { ogg: "audio/ogg", mp4: "video/mp4", json: "application/json", js: "application/javascript", wasm: "application/wasm" };
@@ -514,7 +517,7 @@
       var FRAMEWORK_FILENAME = "Build/WebGL.framework.js.gz";
       var LOADER_FILENAME = "Build/WebGL.loader.js";
 
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+       if (isMobileDevice) {
         var meta = document.createElement('meta');
         meta.name = 'viewport';
         meta.content = 'width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes';
@@ -578,9 +581,10 @@
                antialias: false,
                alpha: false,
                depth: true,
-               powerPreference: "high-performance",
-               preserveDrawingBuffer: false
-             },
+                powerPreference: isMobileDevice ? "low-power" : "high-performance",
+                preserveDrawingBuffer: false
+              },
+              devicePixelRatio: isIPad ? 1 : window.devicePixelRatio,
              companyName: "Team17",
             productName: "The Escapists 2",
             productVersion: "1.0.0",
